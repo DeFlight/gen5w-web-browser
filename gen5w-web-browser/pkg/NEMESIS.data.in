@@ -1,0 +1,18 @@
+[nemesis]
+version=1.2
+id=deflight.browser
+name=Gen5W Web Browser
+type=application
+favicon=icon.png
+package-version=@VERSION@
+short-desc="A web browser on the car's screen."
+detailed-desc="Gen5W Web Browser @VERSION@ (DeFlight, LLC): a full-screen web browser with favorites, video and sound, its own keyboard and a touch mouse. Covered while the car's driving restriction is on. Needs internet."
+os=any
+models=any
+postinstall=scripts/setup.sh
+
+[app.0]
+kind=apk
+path=app/Browser.apk
+package=com.deflight.browser
+component=com.deflight.browser/.Browser
