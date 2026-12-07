@@ -5,6 +5,9 @@ A full-screen web browser for Hyundai, Kia and Genesis cars with a Gen5W head un
 > [!CAUTION]
 > $\color{red}{\textsf{\textbf{Does not work while driving.}}}$ When the car's driving restriction is on, the page is covered and video and sound stop.
 
+> [!NOTE]
+> **Not optimized for video.** Video plays, but the browser is made for ordinary web pages. For watching video, an app made for it will do better.
+
 ![Gen5W Web Browser on the car's screen](docs/screenshot.png)
 
 - **Its own web engine:** GeckoView, the engine of Firefox for Android, so current sites, Google Search and YouTube work. The head unit's built-in engine (Chromium 30, from 2013) can't run them.
