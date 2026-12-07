@@ -6,9 +6,10 @@ type=application
 favicon=icon.png
 package-version=@VERSION@
 short-desc="A web browser on the car's screen."
-detailed-desc="Gen5W Web Browser @VERSION@ (DeFlight, LLC): a full-screen web browser with favorites, video and sound, its own keyboard and a touch mouse. Covered while the car's driving restriction is on. Needs internet."
+detailed-desc="Gen5W Web Browser @VERSION@ (DeFlight, LLC): a full-screen web browser with favorites, video and sound, its own keyboard and a touch mouse. Does not work while driving. Needs internet and the Wireless CarPlay and Improved Android Auto package."
 os=any
 models=any
+depends=projection.carplay-aa@>=1.0.0
 postinstall=scripts/setup.sh
 
 [app.0]

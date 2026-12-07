@@ -2,6 +2,11 @@
 
 A full-screen web browser for Hyundai, Kia and Genesis cars with a Gen5W head unit, as a NEMESIS package. On the car it's called **Web Browser**.
 
+> [!CAUTION]
+> $\color{red}{\textsf{\textbf{Does not work while driving.}}}$ When the car's driving restriction is on, the page is covered and video and sound stop.
+
+![Gen5W Web Browser on the car's screen](docs/screenshot.png)
+
 - **Its own web engine:** GeckoView, the engine of Firefox for Android, so current sites, Google Search and YouTube work. The head unit's built-in engine (Chromium 30, from 2013) can't run them.
 - **Full screen:** only the browser's own bar at the top, no car status bar. Full-screen video fills the whole screen.
 - **Sound through the car's speakers,** with the volume knob.
@@ -62,6 +67,7 @@ Open it with **Launch** on Gen5W Web Browser in NEMESIS Manager, or its **Web Br
 - A Hyundai, Kia or Genesis with a **Gen5W** navigation head unit (32-bit ARM, Android 4.4).
 - **NEMESIS 1.17 or newer.** After a car firmware update, NEMESIS has to be installed again.
 - **Internet** on the head unit (see [Good to know](#good-to-know)).
+- **[Wireless CarPlay and Improved Android Auto](https://github.com/xwtk/projection.carplay-aa)** (NEMESIS package `projection.carplay-aa`). NEMESIS won't install the browser without it.
 
 ## Compatibility
 
