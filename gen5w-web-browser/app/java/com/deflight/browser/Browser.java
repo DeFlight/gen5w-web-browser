@@ -110,12 +110,15 @@ public class Browser extends Activity {
     View favSide, kbSide;
     LinearLayout favList, kbRows;
     LinearLayout cover;
+    Icon coverIcon, coverNoNet;
+    TextView coverTitle, coverText;
     boolean fullScreen;
     EditText kbField;      // where the app's keyboard types: the address bar, a favorite's field, or null = the page
     int editing = -1;      // the favorite being edited, or -1
 
     // kept across a day/night rebuild
     boolean ready, typedFocus, favOpen, kbOpen, mouseOn, upper, numbers, driving;
+    static boolean modem; // the head unit's own mobile data is the active connection: the engine is cut off
 
     // ---------------------------------------------------------------- setup
 
@@ -140,6 +143,8 @@ public class Browser extends Activity {
         f.addAction(ENTER_REG);
         f.addAction(EXIT_REG);
         registerReceiver(regRx, f);
+        registerReceiver(netRx, new IntentFilter(android.net.ConnectivityManager.CONNECTIVITY_ACTION));
+        checkNetwork();
 
         L("start, fresh engine " + fresh);
         String start = getIntent() != null ? getIntent().getDataString() : null;
@@ -342,7 +347,8 @@ public class Browser extends Activity {
 
     void load(String u) {
         if (u == null) return;
-        if (!online()) say("No internet. Connect the head unit to Wi-Fi or the car's hotspot.");
+        if (modem) { url = u; return; } // opens when Wi-Fi or the phone's connection is back
+        if (!online()) say("No internet. Connect the head unit to Wi-Fi or to your phone.");
         session.loadUri(u);
     }
 
@@ -383,17 +389,121 @@ public class Browser extends Activity {
      * GeckoView passes its own prefs to the engine at start: a RuntimeSettings.Pref, which registers
      * itself in the settings and is sent with them.
      */
-    static void enginePref(GeckoRuntimeSettings settings, String name, Object value) {
+    static Object enginePref(GeckoRuntimeSettings settings, String name, Object value) {
         try {
             Class<?> pref = Class.forName("org.mozilla.geckoview.RuntimeSettings$Pref");
             java.lang.reflect.Constructor<?> c = pref.getDeclaredConstructor(
                     Class.forName("org.mozilla.geckoview.RuntimeSettings"), String.class, Object.class);
             c.setAccessible(true);
-            c.newInstance(settings, name, value);
+            Object p = c.newInstance(settings, name, value);
             L("engine pref " + name + " = " + value);
+            return p;
         } catch (Throwable t) {
             L("engine pref " + name + " failed: " + t);
+            return null;
         }
+    }
+
+    /** a pref made by enginePref, changed while the engine runs (RuntimeSettings.Pref.commit) */
+    static void commitPref(Object pref, Object value) {
+        if (pref == null) return;
+        try {
+            Method m = pref.getClass().getDeclaredMethod("commit", Object.class);
+            m.setAccessible(true);
+            m.invoke(pref, value);
+        } catch (Throwable t) {
+            L("engine pref commit failed: " + t);
+        }
+    }
+
+    // ---------------------------------------------------------------- the car's own mobile data
+
+    /*
+     * The head unit has its own modem (the car's connected services; interface rmnet). The browser never
+     * uses it: only Wi-Fi or a connection from the phone. Android 4.4 can't tie one app to one network, so
+     * while the modem is the active connection every request of the engine goes to a proxy that isn't there
+     * (127.0.0.1:9, the discard port; host names are never looked up on the unit, the proxy would do that),
+     * WebRTC is off, and the page is covered and paused.
+     */
+    static final Object[][] CUT = {
+            // name, normal, cut off
+            {"network.proxy.type", Integer.valueOf(5), Integer.valueOf(1)},
+            {"network.proxy.http", "", "127.0.0.1"},
+            {"network.proxy.http_port", Integer.valueOf(0), Integer.valueOf(9)},
+            {"network.proxy.ssl", "", "127.0.0.1"},
+            {"network.proxy.ssl_port", Integer.valueOf(0), Integer.valueOf(9)},
+            {"network.proxy.socks", "", "127.0.0.1"},
+            {"network.proxy.socks_port", Integer.valueOf(0), Integer.valueOf(9)},
+            {"network.proxy.socks_remote_dns", Boolean.FALSE, Boolean.TRUE},
+            {"media.peerconnection.enabled", Boolean.TRUE, Boolean.FALSE},
+    };
+    static final Object[] cutPrefs = new Object[CUT.length];
+
+    /** the active connection is the head unit's own modem: a mobile type, or an rmnet interface */
+    boolean onModem() {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+            android.net.NetworkInfo n = cm.getActiveNetworkInfo();
+            if (n == null || !n.isConnected()) { netLog("none", ""); return false; }
+            String iface = "";
+            try {
+                Object lp = cm.getClass().getMethod("getActiveLinkProperties").invoke(cm);
+                if (lp != null) iface = String.valueOf(lp.getClass().getMethod("getInterfaceName").invoke(lp));
+            } catch (Throwable t) { }
+            int type = n.getType();
+            boolean mobile = type == android.net.ConnectivityManager.TYPE_MOBILE
+                    || type == android.net.ConnectivityManager.TYPE_MOBILE_MMS
+                    || type == android.net.ConnectivityManager.TYPE_MOBILE_SUPL
+                    || type == android.net.ConnectivityManager.TYPE_MOBILE_DUN
+                    || type == android.net.ConnectivityManager.TYPE_MOBILE_HIPRI
+                    || iface.startsWith("rmnet");
+            netLog(n.getTypeName() + " " + type, iface);
+            return mobile;
+        } catch (Throwable t) {
+            L("network check failed: " + t);
+            return false;
+        }
+    }
+
+    static String lastNet;
+
+    static void netLog(String what, String iface) {
+        String s = what + " " + iface;
+        if (!s.equals(lastNet)) L("network " + s);
+        lastNet = s;
+    }
+
+    final BroadcastReceiver netRx = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) { checkNetwork(); }
+    };
+
+    void checkNetwork() {
+        boolean m = onModem();
+        if (m == modem && cover != null) return;
+        boolean was = modem;
+        modem = m;
+        for (int i = 0; i < CUT.length; i++) commitPref(cutPrefs[i], CUT[i][m ? 2 : 1]);
+        if (m == was) return;
+        L("modem " + m);
+        if (m) {
+            closeForCover();
+            session.stop();
+        } else if (session != null) {
+            session.setActive(!driving);
+            if (url != null) session.loadUri(url);
+        }
+        sync();
+    }
+
+    /** what the cover needs: panels shut, no full screen, the page paused */
+    void closeForCover() {
+        kbOpen = favOpen = mouseOn = false;
+        if (fullScreen) session.exitFullScreen();
+        fullScreen = false;
+        hideCarKeyboard();
+        if (addr.hasFocus()) gv.requestFocus();
+        if (media != null) media.pause();
+        session.setActive(false); // pauses the page and suspends its video and audio
     }
 
     boolean online() {
@@ -465,6 +575,15 @@ public class Browser extends Activity {
                     .build();
             enginePref(settings, "gfx.webrender.max-partial-present-rects", Integer.valueOf(0));
             enginePref(settings, "gfx.webrender.allow-partial-present-buffer-age", Boolean.FALSE);
+            // nothing the engine does on its own may reach the network outside a page's requests
+            enginePref(settings, "network.dns.disablePrefetch", Boolean.TRUE);
+            enginePref(settings, "network.predictor.enabled", Boolean.FALSE);
+            enginePref(settings, "network.connectivity-service.enabled", Boolean.FALSE);
+            enginePref(settings, "network.captive-portal-service.enabled", Boolean.FALSE);
+            enginePref(settings, "network.trr.mode", Integer.valueOf(5));
+            modem = onModem();
+            for (int i = 0; i < CUT.length; i++)
+                cutPrefs[i] = enginePref(settings, (String) CUT[i][0], CUT[i][modem ? 2 : 1]);
             runtime = GeckoRuntime.create(getApplicationContext(), settings);
             // video keeps its own shape (assets/fit: one style rule, object-fit: contain)
             runtime.getWebExtensionController().ensureBuiltIn("resource://android/assets/fit/", "fit@deflight.browser");
@@ -599,7 +718,14 @@ public class Browser extends Activity {
     /** bar buttons, panels and the cover to match the state */
     void sync() {
         if (bar == null) return;
-        boolean on = !driving;
+        boolean on = !driving && !modem;
+        if (coverTitle != null) {
+            coverIcon.setVisibility(driving ? View.VISIBLE : View.GONE);
+            coverNoNet.setVisibility(driving ? View.GONE : View.VISIBLE);
+            coverTitle.setText(driving ? "Not available while driving" : "No Wi-Fi or phone connection");
+            coverText.setText(driving ? "Video and audio are paused. The page comes back when you stop."
+                    : "The browser doesn't use the car's built-in mobile data. Connect the head unit to Wi-Fi or to your phone.");
+        }
         bBack.color = !on ? GONE : canBack ? TEXT : OFF;
         bFwd.color = !on ? GONE : canFwd ? TEXT : OFF;
         bReload.color = bHome.color = on ? TEXT : GONE;
@@ -1162,19 +1288,28 @@ public class Browser extends Activity {
         card.setGravity(Gravity.CENTER_HORIZONTAL);
         card.setPadding(px(64), px(30), px(64), px(30));
         card.setBackground(round(CARD, 16, EDGE));
-        Icon wheel = new Icon(this, Icon.WHEEL);
+        Icon wheel = coverIcon = new Icon(this, Icon.WHEEL);
         wheel.color = ACCENT;
         wheel.stroke = 1.6f;
         wheel.setClickable(false);
         card.addView(wheel, new LinearLayout.LayoutParams(px(56), px(56)));
-        TextView t = text("Not available while driving", 32, TEXT);
+        coverNoNet = new Icon(this, Icon.NONET);
+        coverNoNet.color = ACCENT;
+        coverNoNet.stroke = 1.6f;
+        coverNoNet.setClickable(false);
+        coverNoNet.setVisibility(View.GONE);
+        card.addView(coverNoNet, new LinearLayout.LayoutParams(px(56), px(56)));
+        TextView t = coverTitle = text("Not available while driving", 32, TEXT);
         t.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-2, -2);
         tp.topMargin = px(12);
         card.addView(t, tp);
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-2, -2);
         sp.topMargin = px(10);
-        card.addView(text("Video and audio are paused. The page comes back when you stop.", 18, DIM), sp);
+        coverText = text("Video and audio are paused. The page comes back when you stop.", 18, DIM);
+        coverText.setGravity(Gravity.CENTER);
+        coverText.setMaxWidth(px(760));
+        card.addView(coverText, sp);
         cover.addView(card, new LinearLayout.LayoutParams(-2, -2));
         content.addView(cover, new FrameLayout.LayoutParams(-1, -1));
     }
@@ -1189,6 +1324,7 @@ public class Browser extends Activity {
         public void run() {
             int s = readRegulation();
             if (s >= 0) setDriving(s == 1);
+            checkNetwork();
             if (carAudio) openGate(); // the car rewrites the gate on every source change
             h.postDelayed(this, 2000);
         }
@@ -1221,17 +1357,8 @@ public class Browser extends Activity {
         if (d == driving) return;
         L("driving " + d);
         driving = d;
-        if (d) {
-            kbOpen = favOpen = mouseOn = false;
-            if (fullScreen) session.exitFullScreen();
-            fullScreen = false;
-            hideCarKeyboard();
-            if (addr.hasFocus()) gv.requestFocus();
-            if (media != null) media.pause();
-            session.setActive(false); // pauses the page and suspends its video and audio
-        } else {
-            session.setActive(true);
-        }
+        if (d) closeForCover();
+        else session.setActive(!modem);
         sync();
     }
 
@@ -1447,7 +1574,7 @@ public class Browser extends Activity {
         super.onResume();
         L("resume");
         showOverlay();
-        session.setActive(!driving);
+        session.setActive(!driving && !modem);
         h.removeCallbacks(poll);
         h.post(poll);
     }
@@ -1463,6 +1590,7 @@ public class Browser extends Activity {
 
     @Override protected void onDestroy() {
         try { unregisterReceiver(regRx); } catch (Exception e) { }
+        try { unregisterReceiver(netRx); } catch (Exception e) { }
         h.removeCallbacksAndMessages(null);
         if (media != null) media.pause();
         giveCarAudio(); // the car's previous source comes back
@@ -1472,7 +1600,7 @@ public class Browser extends Activity {
 
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
-        if (i != null && i.getDataString() != null && !driving) load(i.getDataString());
+        if (i != null && i.getDataString() != null && !driving && !modem) load(i.getDataString());
     }
 
     @Override public void onBackPressed() {
@@ -1497,7 +1625,7 @@ public class Browser extends Activity {
     /** Round button with a line icon drawn on a 24-unit grid, like the mockup. */
     class Icon extends View {
         static final int BACK = 0, FWD = 1, RELOAD = 2, HOME = 3, STAR = 4, LIST = 5, KEYBOARD = 6,
-                POINTER = 7, CLOSE = 8, LOCK = 9, WHEEL = 10, EDIT = 11;
+                POINTER = 7, CLOSE = 8, LOCK = 9, WHEEL = 10, EDIT = 11, NONET = 12;
         final int kind;
         int color = TEXT;
         float stroke = 2, scale = 1;
@@ -1536,6 +1664,10 @@ public class Browser extends Activity {
                 case EDIT: q.moveTo(4, 20); q.lineTo(8, 19); q.lineTo(19, 8); q.lineTo(16, 5); q.lineTo(5, 16); q.close(); q.moveTo(14, 7); q.lineTo(17, 10); break;
                 case CLOSE: q.moveTo(6, 6); q.lineTo(18, 18); q.moveTo(18, 6); q.lineTo(6, 18); break;
                 case LOCK: q.addRoundRect(new RectF(5, 11, 19, 21), 2, 2, Path.Direction.CW); q.moveTo(8, 11); q.lineTo(8, 8); q.arcTo(new RectF(8, 4, 16, 12), 180, 180); q.lineTo(16, 11); break;
+                case NONET: // Wi-Fi arcs, struck through
+                    q.addArc(new RectF(2, 5, 22, 25), 225, 90); q.addArc(new RectF(5.5f, 8.5f, 18.5f, 21.5f), 225, 90);
+                    q.addArc(new RectF(9, 12, 15, 18), 225, 90); q.addCircle(12, 18.5f, 0.6f, Path.Direction.CW);
+                    q.moveTo(3, 3); q.lineTo(21, 21); break;
                 case WHEEL: q.addCircle(12, 12, 9, Path.Direction.CW); q.addCircle(12, 12, 2.5f, Path.Direction.CW);
                     q.moveTo(12, 14.5f); q.lineTo(12, 21); q.moveTo(9.6f, 11.3f); q.lineTo(3.4f, 9.5f); q.moveTo(14.4f, 11.3f); q.lineTo(20.6f, 9.5f); break;
             }
@@ -1545,7 +1677,7 @@ public class Browser extends Activity {
             float w = getWidth(), hh = getHeight();
             if (active) { bg.setColor(ACCENT); c.drawCircle(w / 2, hh / 2, Math.min(w, hh) / 2, bg); }
             int col = active ? ON_ACCENT : color;
-            float box = kind == LOCK || kind == WHEEL ? Math.min(w, hh) : 28 * dp * scale;
+            float box = kind == LOCK || kind == WHEEL || kind == NONET ? Math.min(w, hh) : 28 * dp * scale;
             float s = box / 24f;
             c.save();
             c.translate((w - box) / 2, (hh - box) / 2);

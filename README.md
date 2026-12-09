@@ -58,7 +58,7 @@ Open it with **Launch** on Gen5W Web Browser in NEMESIS Manager, or its **Web Br
 
 ## Good to know
 
-- **Internet:** the head unit needs its own internet connection: the car's built-in hotspot, a phone's hotspot or Wi-Fi. If there's none, the browser says so. Some cars turn their hotspot off when the car is turned off.
+- **Internet:** Wi-Fi or a connection from your phone only. The browser **never uses the car's built-in mobile data** (the modem behind the car's connected services): while that's the only connection, the page is covered with "No Wi-Fi or phone connection", and it comes back by itself when Wi-Fi or the phone is connected.
 - **While driving:** the browser follows the car's own driving restriction, the one that blocks the car's video player while you drive. The car decides when it's on; on some cars a dealer or region setting turns it off.
 - **Sound:** when a page plays sound, the browser takes over the car's media source, like switching to Bluetooth or radio. Closing the browser gives the previous source back. If another source takes over (radio, CarPlay, a call), the page's video pauses. After a restart the car may try to go back to the source the browser used; pick any source and it's back to normal.
 - **Your data stays through updates:** favorites, the Home page and sign-ins (cookies, site data) are kept in `/data/nemesis/webbrowser` on the head unit, which NEMESIS updates don't touch. Uninstalling leaves them there; delete that folder to clear them.
@@ -69,7 +69,7 @@ Open it with **Launch** on Gen5W Web Browser in NEMESIS Manager, or its **Web Br
 
 - A Hyundai, Kia or Genesis with a **Gen5W** navigation head unit (32-bit ARM, Android 4.4).
 - **NEMESIS 1.17 or newer.** After a car firmware update, NEMESIS has to be installed again.
-- **Internet** on the head unit (see [Good to know](#good-to-know)).
+- **Wi-Fi or a phone connection** on the head unit. The car's built-in mobile data isn't used (see [Good to know](#good-to-know)).
 - **[Wireless CarPlay and Improved Android Auto](https://github.com/xwtk/projection.carplay-aa)** (NEMESIS package `projection.carplay-aa`). NEMESIS won't install the browser without it.
 
 ## Compatibility
@@ -106,6 +106,7 @@ Updates install the same way; your favorites, Home page and sign-ins stay. To re
 - **Keyboard:** the browser's keys go into the address bar, or into the page through the engine's own text input (`SessionTextInput`); the engine's requests to show a keyboard open the browser's keyboard instead of the car's.
 - **Sound:** the head unit only plays app audio from the current source. The browser takes audio focus with the Music Streaming mode (130), unmutes the car's media output (`MicomAudioManager.setMute(3)`) and lets its audio sessions through (`track_exclusive=50`), as [cabinwright](https://github.com/cabinwright/menu/blob/main/docs/audio.md) found on a Gen5W EV6. Abandoning focus gives the previous source back.
 - **Driving:** `com.hkmc.regulation.RegulationActivityManager.getStatus()`, with the car's `ACTION_ENTER_REGULATION` / `ACTION_EXIT_REGULATION` broadcasts, checked every 2 s too.
+- **Not the car's modem:** the modem is the active connection when Android reports it as mobile data or its interface is `rmnet`. Android 4.4 can't tie one app to one network, so meanwhile every request of the engine goes to a proxy that isn't there (`127.0.0.1:9`; host names are left to the proxy, so nothing is looked up), WebRTC is off, and the page is covered and paused. DNS prefetch, the predictor, the connectivity and captive-portal checks and DNS over HTTPS are always off.
 - **Day and night:** the car's day or night mode (`uiMode`), for the browser and as the pages' preferred colour scheme.
 - **Video shape:** a small add-on built into the app (`app/assets/fit`) with one style rule, `video { object-fit: contain }`.
 - **Data:** the package's `postinstall` script (`pkg/scripts/setup.sh`, runs as root) makes `/data/nemesis/webbrowser` and `/data/nemesis/logs/deflight.browser` and gives them to the app. So the app can reach them, it adds the "search" (pass-through) permission for others on `/data/nemesis` and `/data/nemesis/logs`, nothing else: other apps still can't list or read those folders. The engine's profile is `/data/nemesis/webbrowser/engine`, favorites and the Home page `/data/nemesis/webbrowser/browser.properties`.
