@@ -58,7 +58,7 @@ Open it with **Launch** on Gen5W Web Browser in NEMESIS Manager, or its **Web Br
 
 ## Good to know
 
-- **Internet:** Wi-Fi or a connection from your phone only. The browser **never uses the car's built-in mobile data** (the modem behind the car's connected services): while that's the only connection, the page is covered with "No Wi-Fi or phone connection", and it comes back by itself when Wi-Fi or the phone is connected.
+- **Internet:** Wi-Fi, or your phone's hotspot over Bluetooth or USB. To join a Wi-Fi network (your phone's hotspot or another), use the **WiFi** tile on the NEMESIS home screen or the **WiFi** button in NEMESIS Manager (on head units with a Wi-Fi module). The browser **never uses the car's built-in mobile data** (the modem behind the car's connected services), the same as NEMESIS Manager by default: while that's the only connection, the page is covered with "No Wi-Fi or phone connection", and it comes back by itself once Wi-Fi or the phone is connected. NEMESIS Manager's "Use built-in modem" setting doesn't change this.
 - **While driving:** the browser follows the car's own driving restriction, the one that blocks the car's video player while you drive. The car decides when it's on; on some cars a dealer or region setting turns it off.
 - **Sound:** when a page plays sound, the browser takes over the car's media source, like switching to Bluetooth or radio. Closing the browser gives the previous source back. If another source takes over (radio, CarPlay, a call), the page's video pauses. After a restart the car may try to go back to the source the browser used; pick any source and it's back to normal.
 - **Your data stays through updates:** favorites, the Home page and sign-ins (cookies, site data) are kept in `/data/nemesis/webbrowser` on the head unit, which NEMESIS updates don't touch. Uninstalling leaves them there; delete that folder to clear them.
@@ -69,7 +69,7 @@ Open it with **Launch** on Gen5W Web Browser in NEMESIS Manager, or its **Web Br
 
 - A Hyundai, Kia or Genesis with a **Gen5W** navigation head unit (32-bit ARM, Android 4.4).
 - **NEMESIS 1.17 or newer.** After a car firmware update, NEMESIS has to be installed again.
-- **Wi-Fi or a phone connection** on the head unit. The car's built-in mobile data isn't used (see [Good to know](#good-to-know)).
+- **Wi-Fi, or a phone hotspot over Bluetooth or USB,** on the head unit. The car's built-in mobile data isn't used (see [Good to know](#good-to-know)).
 - **[Wireless CarPlay and Improved Android Auto](https://github.com/xwtk/projection.carplay-aa)** (NEMESIS package `projection.carplay-aa`). NEMESIS won't install the browser without it.
 
 ## Compatibility
