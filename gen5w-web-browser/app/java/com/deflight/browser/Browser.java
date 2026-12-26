@@ -1004,7 +1004,7 @@ public class Browser extends Activity {
         if (numbers) return new String[][]{
                 {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0"},
                 {"-", "_", ":", ";", "(", ")", "&", "?", "!", BKSP},
-                {"#", "%", "=", "+", "'", "\"", ",", ".", "/"},
+                {"$", "#", "%", "=", "+", "'", "\"", ",", ".", "/"},
                 {NUM, "@", SPACE, ".com", ENTER, HIDE}};
         return new String[][]{
                 {"q", "w", "e", "r", "t", "y", "u", "i", "o", "p"},
